@@ -1,0 +1,15 @@
+# v2: LN-tuned CLIP ViT-L/14 on a GPU (Kaggle T4 or P100). About 1-2 hours per model.
+kind: face
+backbone: openai/clip-vit-large-patch14
+image_size: 224
+train_dirs: [data/dfdc/train]
+val_dirs: [data/dfdc/val]
+epochs: 8
+batch_size: 32
+steps_per_epoch: 800
+lr_layernorm: 5.0e-5
+lr_head: 1.0e-3
+weight_decay: 0.01
+num_workers: 4
+out: runs/face_large
+seed: 0

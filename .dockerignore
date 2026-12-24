@@ -1,0 +1,8 @@
+.git
+data
+runs
+runs_*.log
+tests
+kaggle
+**/__pycache__
+*.onnx

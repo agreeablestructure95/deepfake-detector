@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unmask: check photos and videos for deepfakes</title>
+  <meta name="description" content="Upload a photo or video to check it for face swaps and AI generation. Shows where the model looked and how sure it is.">
+  <link rel="preload" href="/assets/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 4v24h24' fill='none' stroke='%2316202A' stroke-width='4'/%3E%3Crect x='11' y='9' width='12' height='12' fill='none' stroke='%23B3261E' stroke-width='3'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="/" aria-label="Unmask home">Unmask</a>
+    <p class="tagline">Check a photo or video for face swaps and AI generation.</p>
+    <nav class="nav" aria-label="Sections">
+      <a href="#method">How it works</a>
+      <a href="#results">Test results</a>
+      <a href="https://github.com/agreeablestructure95/deepfake-detector">Source code</a>
+    </nav>
+  </header>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <main class="bench" id="bench">
+    <section class="table" aria-label="File under examination">
+      <div class="specimen">
+      <div class="scale scale-v" aria-hidden="true"></div>
+      <div class="scale scale-h">
+        <span class="exhibit" id="exhibit">No file loaded</span>
+      </div>
+      <div class="stage" id="stage">
+        <div class="drop" id="drop">
+          <p class="drop-title">Drop a photo or video here</p>
+          <p class="drop-sub">JPEG, PNG or WebP up to 20 MB. MP4, MOV or WebM up to 60 MB.</p>
+          <label class="button" for="file">Choose a file</label>
+          <input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" hidden>
+          <div class="samples" id="samples" hidden>
+            <p>Or examine a sample from the GenImage test set:</p>
+            <div class="sample-row"></div>
+          </div>
+          <p class="privacy">Files are analysed and then discarded. Nothing is stored.</p>
+        </div>
+        <canvas id="canvas" hidden></canvas>
+        <div class="scan" id="scan" hidden aria-hidden="true"></div>
+      </div>
+      </div>
+      <div class="table-tools" id="tools" hidden>
+        <label class="toggle"><input type="checkbox" id="heat" checked> Show where the model looked</label>
+        <span class="legend" aria-hidden="true"><i></i> stronger evidence of manipulation</span>
+      </div>
+      <figure class="timeline" id="timeline" hidden>
+        <figcaption>Face scores across the video. Grey ticks are frames where no face was found.</figcaption>
+        <div class="tl-plot" id="tl-plot"></div>
+        <div class="tl-axis" id="tl-axis"></div>
+      </figure>
+    </section>
+
+    <aside class="sheet" aria-live="polite" id="sheet">
+      <h1 class="sheet-title">Examination report</h1>
+      <dl class="fields">
+        <dt>File</dt><dd id="f-name">None yet</dd>
+        <dt>Type</dt><dd id="f-type">None</dd>
+        <dt>Examined in</dt><dd id="f-time">None</dd>
+      </dl>
+      <div id="report-empty" class="report-empty">
+        <p>Load a file to start. The report lists every signal the detectors found, how strong each one is, and where on the image it came from.</p>
+      </div>
+      <div id="report" hidden>
+        <p class="verdict" id="verdict"></p>
+        <div class="meter" id="meter" role="img">
+          <div class="meter-bands"><span class="b-auth"></span><span class="b-unsure"></span><span class="b-fake"></span></div>
+          <div class="meter-ticks"></div>
+          <div class="needle" id="needle"></div>
+          <div class="meter-labels"><span>0</span><span>35</span><span>65</span><span>100</span></div>
+        </div>
+        <p class="meter-caption" id="meter-caption"></p>
+        <h2>Findings</h2>
+        <div class="findings" id="findings"></div>
+        <h2>Signals</h2>
+        <table class="signals">
+          <thead><tr><th scope="col">Signal</th><th scope="col" class="num">Score</th><th scope="col">Reading</th></tr></thead>
+          <tbody id="signals"></tbody>
+        </table>
+        <p class="caveat">A high score is evidence, not proof. Heavy compression, filters and generators the models have not seen can all mislead them. Treat the result as one input to a decision.</p>
+        <div class="actions">
+          <button class="button" id="again" type="button">Examine another file</button>
+          <button class="button button-quiet" id="download" type="button">Download report (JSON)</button>
+        </div>
+      </div>
+      <div id="report-error" class="report-error" hidden></div>
+    </aside>
+  </main>
+
+  <section class="method" id="method">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>
+        <h3>Find the faces</h3>
+        <p>OpenCV's YuNet detector locates up to four faces and crops each with a margin, so the jaw, hairline and ears stay in view. Those are where face swaps usually break.</p>
+      </li>
+      <li>
+        <h3>Score each face</h3>
+        <p>A CLIP vision transformer reads each crop and a classifier trained on face-swap videos rates it. For video, 24 frames are sampled and their scores averaged, so one odd frame cannot decide the result.</p>
+      </li>
+      <li>
+        <h3>Score the whole image</h3>
+        <p>A second CLIP-based classifier looks at five crops of the photo at native resolution. Shrinking an image erases the faint traces that generators leave, so it never sees a resized copy.</p>
+      </li>
+      <li>
+        <h3>Calibrate and combine</h3>
+        <p>Scores are calibrated on held-out data, so among files scored around 80%, roughly eight in ten were fakes. The report leads with the most suspicious signal and calls nothing manipulated below 65%.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="results" id="results">
+    <h2>Test results</h2>
+    <p class="results-intro">Measured on data the models never trained on. Area under the ROC curve (AUC) runs from 0.5, a coin flip, to 1.0, perfect separation.</p>
+    <div class="results-grid">
+      <div>
+        <h3>Face swaps (DFDC videos)</h3>
+        <div id="res-face" class="res-body"><p class="muted">Loading results.</p></div>
+      </div>
+      <div>
+        <h3>AI-generated images (GenImage)</h3>
+        <div id="res-scene" class="res-body"><p class="muted">Loading results.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="colophon">
+    <p>Built by Siddharth T. Selvan. <a href="https://github.com/agreeablestructure95">GitHub</a>, <a href="https://www.linkedin.com/in/siddharth-thamarai-selvan-443687273/">LinkedIn</a>.</p>
+    <p>Samples from GenImage (Zhu et al., 2023), CC BY-NC-SA 4.0. Type set in Schibsted Grotesk and Source Serif 4.</p>
+  </footer>
+
+  <script src="/assets/app.js" type="module"></script>
+</body>
+</html>

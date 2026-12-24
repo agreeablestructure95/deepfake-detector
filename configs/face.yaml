@@ -1,0 +1,16 @@
+# Face-manipulation detector (face swaps, reenactment, face editing).
+# Trained on DFDC face crops; add FaceForensics++ or Celeb-DF folders to train_dirs when available.
+kind: face
+backbone: openai/clip-vit-base-patch16
+image_size: 224
+train_dirs: [data/dfdc/train]
+val_dirs: [data/dfdc/val]
+epochs: 6
+batch_size: 64
+steps_per_epoch: 600   # balanced sampling: an "epoch" is a fixed number of steps
+lr_layernorm: 1.0e-4
+lr_head: 1.0e-3
+weight_decay: 0.01
+num_workers: 4
+out: runs/face
+seed: 0

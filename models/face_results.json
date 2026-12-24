@@ -1,0 +1,29 @@
+{
+  "data": "DFDC face crops (dfb-data/deep-fake-detection-cropped)",
+  "videos": 3293,
+  "test_videos": 658,
+  "frame_level": {
+    "n": 1974,
+    "n_fake": 939,
+    "accuracy": 0.8500506585612969,
+    "real_accuracy": 0.8618357487922705,
+    "fake_accuracy": 0.8370607028753994,
+    "auc": 0.9253991037849908,
+    "ap": 0.9199056500816329,
+    "eer": 0.15097467240820484
+  },
+  "video_level": {
+    "n": 658,
+    "n_fake": 313,
+    "accuracy": 0.9042553191489362,
+    "real_accuracy": 0.9014492753623189,
+    "fake_accuracy": 0.9073482428115016,
+    "auc": 0.961216835671621,
+    "ap": 0.9614465820528255,
+    "eer": 0.10039357318146039
+  },
+  "temperature": 1.530306424488559,
+  "face_backend": "yunet",
+  "method": "frozen CLIP ViT-B/16 + logistic regression (UnivFD-style baseline)",
+  "minutes": 35.9
+}

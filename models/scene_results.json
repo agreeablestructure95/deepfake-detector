@@ -1,0 +1,108 @@
+{
+  "data": "Tiny-GenImage",
+  "train_images": 4000,
+  "val_images": 1750,
+  "debias": "all training images re-encoded as JPEG (quality 65-98, random rescale); test images re-encoded as JPEG quality 90",
+  "per_generator": {
+    "ADM": {
+      "n": 1000,
+      "n_fake": 125,
+      "accuracy": 0.873,
+      "real_accuracy": 0.8754285714285714,
+      "fake_accuracy": 0.856,
+      "auc": 0.9371062857142858,
+      "ap": 0.7272047127672683,
+      "eer": 0.13542857142857145,
+      "held_out": false
+    },
+    "BigGAN": {
+      "n": 1000,
+      "n_fake": 125,
+      "accuracy": 0.853,
+      "real_accuracy": 0.8754285714285714,
+      "fake_accuracy": 0.696,
+      "auc": 0.8887497142857144,
+      "ap": 0.54660320048482,
+      "eer": 0.20228571428571426,
+      "held_out": true
+    },
+    "GLIDE": {
+      "n": 1000,
+      "n_fake": 125,
+      "accuracy": 0.889,
+      "real_accuracy": 0.8754285714285714,
+      "fake_accuracy": 0.984,
+      "auc": 0.9895862857142856,
+      "ap": 0.9335097580904412,
+      "eer": 0.05600000000000002,
+      "held_out": false
+    },
+    "Midjourney": {
+      "n": 1000,
+      "n_fake": 125,
+      "accuracy": 0.857,
+      "real_accuracy": 0.8754285714285714,
+      "fake_accuracy": 0.728,
+      "auc": 0.887625142857143,
+      "ap": 0.52788459498169,
+      "eer": 0.19314285714285712,
+      "held_out": true
+    },
+    "SD15": {
+      "n": 1000,
+      "n_fake": 125,
+      "accuracy": 0.873,
+      "real_accuracy": 0.8754285714285714,
+      "fake_accuracy": 0.856,
+      "auc": 0.949376,
+      "ap": 0.7489265211288819,
+      "eer": 0.128,
+      "held_out": false
+    },
+    "VQDM": {
+      "n": 1000,
+      "n_fake": 125,
+      "accuracy": 0.875,
+      "real_accuracy": 0.8754285714285714,
+      "fake_accuracy": 0.872,
+      "auc": 0.9426468571428571,
+      "ap": 0.7236797866586286,
+      "eer": 0.128,
+      "held_out": false
+    },
+    "Wukong": {
+      "n": 1000,
+      "n_fake": 125,
+      "accuracy": 0.86,
+      "real_accuracy": 0.8754285714285714,
+      "fake_accuracy": 0.752,
+      "auc": 0.9119725714285715,
+      "ap": 0.6392924494221904,
+      "eer": 0.16114285714285714,
+      "held_out": false
+    }
+  },
+  "validation": {
+    "n": 1750,
+    "n_fake": 875,
+    "accuracy": 0.8668571428571429,
+    "real_accuracy": 0.8582857142857143,
+    "fake_accuracy": 0.8754285714285714,
+    "auc": 0.9391830204081633,
+    "ap": 0.9351870347493656,
+    "eer": 0.13314285714285712
+  },
+  "validation_original_files": {
+    "n": 1750,
+    "n_fake": 875,
+    "accuracy": 0.8742857142857143,
+    "real_accuracy": 0.8148571428571428,
+    "fake_accuracy": 0.9337142857142857,
+    "auc": 0.9509211428571428,
+    "ap": 0.9503447819318664,
+    "eer": 0.124
+  },
+  "temperature": 1.632763775097198,
+  "method": "frozen CLIP ViT-B/16 + logistic regression (UnivFD-style baseline)",
+  "minutes": 21.1
+}

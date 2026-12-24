@@ -1,0 +1,145 @@
+# Unmask
+
+**Check a photo or video for face swaps and AI generation, and see where the evidence is.**
+
+Unmask runs two CLIP-based detectors: one for manipulated faces (face swaps, reenactment) and one for images made by generators such as Stable Diffusion and Midjourney. Every result comes with a calibrated probability, a heatmap of the regions that drove the decision, and an honest "inconclusive" when the evidence is weak.
+
+![Unmask examining a Stable Diffusion image](docs/screenshot.png)
+
+## Results
+
+All numbers are on data the models never saw during training.
+
+**Face swaps**: 658 held-out DFDC videos (313 fake), split by video so no clip appears in both training and test.
+
+| Level | AUC | Accuracy | Equal error rate |
+|---|---|---|---|
+| Per video (24 frames averaged) | **0.961** | 90.4% | 10.0% |
+| Per frame | 0.925 | 85.0% | 15.1% |
+
+**AI-generated images**: GenImage, one row per generator, each scored against real photos.
+
+| Generator | AUC | Accuracy |
+|---|---|---|
+| ADM (guided diffusion) | 0.937 | 87.3% |
+| **BigGAN**, never seen in training | 0.889 | 85.3% |
+| GLIDE | 0.990 | 88.9% |
+| **Midjourney**, never seen in training | 0.888 | 85.7% |
+| Stable Diffusion 1.5 | 0.949 | 87.3% |
+| VQDM | 0.943 | 87.5% |
+| Wukong | 0.912 | 86.0% |
+| **All generators** | **0.939** | 86.7% |
+
+Every test image is saved as JPEG (quality 90) before scoring, so file format gives nothing away; 1750 test images, half real. Equal error rate overall: 13.3%.
+
+These come from the CPU baseline described below. The GPU training path (v2) is in [`kaggle/train_v2.ipynb`](kaggle/train_v2.ipynb).
+
+## How it works
+
+1. **Find faces.** OpenCV's YuNet locates up to four faces, cropped with a 30% margin so the jawline and hairline, where face swaps usually break, stay in view.
+2. **Score faces.** A CLIP ViT-B/16 image encoder feeds a linear head trained on face-swap videos. For video, 24 frames are sampled and their logits averaged, so one odd frame cannot decide the outcome.
+3. **Score the whole image.** A second head looks at five 224 px crops taken at native resolution. Resizing a photo destroys the faint high-frequency traces generators leave, so the scene model never sees a resized copy.
+4. **Calibrate and combine.** Each head is temperature-scaled on validation data (Guo et al., 2017). The report leads with the most suspicious signal and calls a file manipulated only above 65%.
+5. **Explain.** Grad-CAM over the patch tokens entering the last transformer block shows which parts of the face pushed the score towards "fake".
+
+### Why CLIP
+
+Detectors trained from scratch tend to memorise the artefacts of the generators in their training set and collapse on new ones. CLIP's general-purpose features transfer much better: a linear classifier on frozen CLIP features is a strong baseline for unseen generators (Ojha et al., CVPR 2023), and tuning only CLIP's LayerNorm parameters improves on it while keeping that generality (Cozzolino et al., CVPRW 2024). Unmask uses the first as its CPU baseline and the second for GPU training.
+
+### Engineering details
+
+- **Tiny checkpoints.** Only the tuned weights are saved (LayerNorms and head, under 2 MB); the frozen backbone is fetched by name. Both detectors deploy as two small files.
+- **Robustness training.** Random JPEG recompression, blur and resizing during training, so the detector does not learn to spot compression differences instead of manipulation.
+- **Leak-free evaluation.** Video datasets are split by video, never by frame, and two GenImage generators are held out of training completely.
+- **Two shortcuts, found and removed.** The first scene model scored 0.98 AUC, yet it called a real photo fake and a Stable Diffusion image real once they were saved differently. Two things were going on:
+  - GenImage's real photos are JPEGs and its generated images are PNGs, so the model had learned "JPEG artefacts mean real" (the bias described by Grommelt et al., 2024). Training now re-encodes every image, real and fake, as JPEG at random quality and scale, and the headline numbers are measured with every test image saved as JPEG.
+  - My own preprocessing downscaled images larger than 448 px. Generated images are usually 512 px and the real ones smaller, so "slightly smoothed" had become a sign of "fake", and any large real photo looked generated. The scene model now only ever sees native-resolution crops.
+
+  The honest numbers are lower than the first ones, and they are the ones reported here.
+- **Edge export.** `unmask.export` produces ONNX and INT8 models and reports size, CPU latency and the probability drift introduced by quantisation.
+
+## Run it
+
+```bash
+pip install -e ".[app]"
+uvicorn app.server:app --port 7860   # open http://localhost:7860
+```
+
+The app reads `models/face.pt` and `models/scene.pt`. The CLIP backbone and face detector download from the Hugging Face Hub on first start.
+
+From Python:
+
+```python
+from unmask import Analyzer, CLIPDetector
+from unmask.media import load_image
+
+analyzer = Analyzer(
+    face_model=CLIPDetector.load("models/face.pt"),
+    scene_model=CLIPDetector.load("models/scene.pt"),
+)
+result = analyzer.analyze_image(load_image(open("photo.jpg", "rb").read()))
+print(result["verdict"], result["p_fake"])
+```
+
+## Train it
+
+**CPU baseline (no GPU needed, about an hour on two cores):**
+
+```bash
+python scripts/build_baseline.py face  --frames 3
+python scripts/build_baseline.py scene --shards 2 --val-shards 1
+```
+
+**v2 on a GPU:** open [`kaggle/train_v2.ipynb`](kaggle/train_v2.ipynb) on Kaggle, enable a GPU and choose *Run all*. It prepares the data, LN-tunes CLIP ViT-L/14 for both detectors, evaluates on held-out sets, exports INT8 models and uploads the results to the Hugging Face Hub.
+
+Any folder of `real/` and `fake/` images works as training data: see `configs/` and `python -m unmask.train --help`.
+
+## Deploy it
+
+The repo ships a `Dockerfile` for Hugging Face Spaces. The `Deploy to Hugging Face Spaces` workflow publishes it on every push to `main` once the repo has a `HF_TOKEN` secret and an `HF_SPACE` variable (for example `your-name/unmask`).
+
+## Project layout
+
+```
+src/unmask/      model, face finding, calibration, pipeline, training, evaluation, export
+app/             FastAPI server and the web interface
+scripts/         CPU baseline, dataset preparation, Space deployment
+kaggle/          GPU training notebook
+configs/         training configurations
+tests/           unit and API tests (run offline with tiny models)
+```
+
+## Limits
+
+- A score is evidence, not proof. Heavy compression, beauty filters, screenshots of screens and brand-new generators can all mislead it.
+- The face model has seen one dataset family (DFDC), whose face crops are small (around 112 px). It may be less reliable on high-resolution portraits, and cross-dataset results on FaceForensics++ and Celeb-DF, on the roadmap, are usually lower than in-domain numbers.
+- It does not examine audio, and it cannot tell a malicious deepfake from a consensual edit.
+
+Use it to decide what deserves a closer look, never as the only basis for an accusation.
+
+## Roadmap
+
+- [x] CPU baseline for faces and generated images, with calibrated scores and heatmaps
+- [ ] v2: LN-tuned CLIP ViT-L/14 trained on a GPU
+- [ ] Cross-dataset evaluation on FaceForensics++ and Celeb-DF v2
+- [ ] Temporal model for video instead of frame averaging
+- [ ] Audio deepfake detection
+
+## Data and licences
+
+- Code: MIT.
+- [GenImage](https://github.com/GenImage-Dataset/GenImage) (Zhu et al., NeurIPS 2023), via the [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage) subset: CC BY-NC-SA 4.0. The scene model and the sample images inherit its non-commercial terms.
+- Face crops from the [Deepfake Detection Challenge](https://ai.meta.com/datasets/dfdc/) (Dolhansky et al., 2020), via [dfb-data/deep-fake-detection-cropped](https://huggingface.co/datasets/dfb-data/deep-fake-detection-cropped): research use.
+- [CLIP](https://huggingface.co/openai/clip-vit-base-patch16) (Radford et al., 2021) and [YuNet](https://huggingface.co/opencv/face_detection_yunet) (OpenCV Zoo).
+
+## References
+
+- Ojha, Li and Lee. *Towards Universal Fake Image Detectors that Generalize Across Generative Models.* CVPR 2023.
+- Cozzolino et al. *Raising the Bar of AI-generated Image Detection with CLIP.* CVPR Workshops 2024.
+- Guo et al. *On Calibration of Modern Neural Networks.* ICML 2017.
+- Grommelt et al. *Fake or JPEG? Revealing Common Biases in Generated Image Detection Datasets.* 2024.
+- Zhu et al. *GenImage: A Million-Scale Benchmark for Detecting AI-Generated Image.* NeurIPS 2023.
+
+---
+
+Built by [Siddharth T. Selvan](https://www.linkedin.com/in/siddharth-thamarai-selvan-443687273/), with AI pair-programming assistance (Claude). Design decisions, experiments and results are documented above and in the commit history.

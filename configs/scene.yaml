@@ -1,0 +1,16 @@
+# AI-generated image detector (diffusion models, GANs) on whole photos.
+# GenImage with BigGAN and Midjourney held out of training (see scripts/prepare_hf_data.py).
+kind: scene
+backbone: openai/clip-vit-base-patch16
+image_size: 224
+train_dirs: [data/genimage/train]
+val_dirs: [data/genimage/val]
+epochs: 6
+batch_size: 64
+steps_per_epoch: 600
+lr_layernorm: 1.0e-4
+lr_head: 1.0e-3
+weight_decay: 0.01
+num_workers: 4
+out: runs/scene
+seed: 0
