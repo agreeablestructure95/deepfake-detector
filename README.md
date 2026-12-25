@@ -4,7 +4,6 @@
 
 Unmask runs two CLIP-based detectors: one for manipulated faces (face swaps, reenactment) and one for images made by generators such as Stable Diffusion and Midjourney. Every result comes with a calibrated probability, a heatmap of the regions that drove the decision, and an honest "inconclusive" when the evidence is weak.
 
-**[Try the live demo](https://huggingface.co/spaces/siddharthselvan/unmask)** (free CPU Space; the first load after a quiet spell takes about a minute)
 
 ![Unmask examining a Stable Diffusion image](docs/screenshot.png)
 
