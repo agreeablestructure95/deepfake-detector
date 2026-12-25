@@ -1,0 +1,35 @@
+name: Publish the demo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: .github/workflows/pages.yml
+      # versions are pinned: the ONNX export depends on them
+      - name: Build the browser model
+        run: |
+          pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers==5.27.1 onnx==1.24.0 onnxruntime==1.32.0 -e .
+          python scripts/export_web.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/frontend
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -7,3 +7,4 @@ runs_*.log
 *.onnx
 .pytest_cache/
 .ruff_cache/
+app/frontend/model/

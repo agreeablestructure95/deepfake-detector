@@ -21,3 +21,8 @@ jobs:
         run: ruff check src app tests scripts
       - name: Test
         run: pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the browser engine
+        run: node --test tests/js/*.test.mjs

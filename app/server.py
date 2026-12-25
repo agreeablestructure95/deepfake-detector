@@ -1,4 +1,4 @@
-"""Web API and static frontend for Unmask.
+"""Web API for Unmask, for people who host it themselves.
 
     uvicorn app.server:app --port 7860
 
@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from unmask.faces import FaceFinder
@@ -131,10 +131,6 @@ async def analyze(file: UploadFile = File(...)):
     return JSONResponse(result)
 
 
-FRONTEND = ROOT / "frontend"
-app.mount("/assets", StaticFiles(directory=FRONTEND / "assets"), name="assets")
-
-
-@app.get("/")
-def index():
-    return FileResponse(FRONTEND / "index.html")
+# The static page that GitHub Pages serves. It runs the models in the browser;
+# build them first with scripts/export_web.py.
+app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="frontend")

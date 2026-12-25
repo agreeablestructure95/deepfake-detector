@@ -4,6 +4,7 @@
 
 Unmask runs two CLIP-based detectors: one for manipulated faces (face swaps, reenactment) and one for images made by generators such as Stable Diffusion and Midjourney. Every result comes with a calibrated probability, a heatmap of the regions that drove the decision, and an honest "inconclusive" when the evidence is weak.
 
+**[Try it live](https://agreeablestructure95.github.io/deepfake-detector/)**: the models run in your browser, so your photo or video is never uploaded.
 
 ![Unmask examining a Stable Diffusion image](docs/screenshot.png)
 
@@ -15,7 +16,7 @@ All numbers are on data the models never saw during training.
 
 | Level | AUC | Accuracy | Equal error rate |
 |---|---|---|---|
-| Per video (24 frames averaged) | **0.961** | 90.4% | 10.0% |
+| Per video (3 frames averaged) | **0.961** | 90.4% | 10.0% |
 | Per frame | 0.925 | 85.0% | 15.1% |
 
 **AI-generated images**: GenImage, one row per generator, each scored against real photos.
@@ -33,12 +34,14 @@ All numbers are on data the models never saw during training.
 
 Every test image is saved as JPEG (quality 90) before scoring, so file format gives nothing away; 1750 test images, half real. Equal error rate overall: 13.3%.
 
-These come from the CPU baseline described below. The GPU training path (v2) is in [`kaggle/train_v2.ipynb`](kaggle/train_v2.ipynb).
+The per-generator rows come from a model trained without BigGAN and Midjourney. The model in the app uses the same recipe with every generator in training, and the last row is its score.
+
+These come from the CPU baseline described below: a frozen CLIP encoder with one trained linear layer per detector. The GPU training path (v2) is in [`kaggle/train_v2.ipynb`](kaggle/train_v2.ipynb).
 
 ## How it works
 
 1. **Find faces.** OpenCV's YuNet locates up to four faces, cropped with a 30% margin so the jawline and hairline, where face swaps usually break, stay in view.
-2. **Score faces.** A CLIP ViT-B/16 image encoder feeds a linear head trained on face-swap videos. For video, 24 frames are sampled and their logits averaged, so one odd frame cannot decide the outcome.
+2. **Score faces.** A CLIP ViT-B/16 image encoder feeds a linear head trained on face-swap videos. For video, up to 24 frames (12 in the browser) are sampled and their logits averaged, so one odd frame cannot decide the outcome.
 3. **Score the whole image.** A second head looks at five 224 px crops taken at native resolution. Resizing a photo destroys the faint high-frequency traces generators leave, so the scene model never sees a resized copy.
 4. **Calibrate and combine.** Each head is temperature-scaled on validation data (Guo et al., 2017). The report leads with the most suspicious signal and calls a file manipulated only above 65%.
 5. **Explain.** Grad-CAM over the patch tokens entering the last transformer block shows which parts of the face pushed the score towards "fake".
@@ -49,8 +52,11 @@ Detectors trained from scratch tend to memorise the artefacts of the generators 
 
 ### Engineering details
 
-- **Tiny checkpoints.** Only the tuned weights are saved (LayerNorms and head, under 2 MB); the frozen backbone is fetched by name. Both detectors deploy as two small files.
-- **Robustness training.** Random JPEG recompression, blur and resizing during training, so the detector does not learn to spot compression differences instead of manipulation.
+- **Grad-CAM without autograd.** Browsers cannot run backpropagation through an ONNX model. The heatmap only needs the gradient through CLIP's last block, so `src/unmask/web.py` derives it by hand and puts it in the exported graph. A test checks it against PyTorch autograd to 1e-7.
+- **One download, two detectors.** Both heads sit on the same frozen encoder, so the browser loads it once and takes the head as an input.
+- **8-bit storage, 32-bit arithmetic.** Standard dynamic quantisation shrank the model to 96 MB but moved scores by about one logit, enough to flip verdicts. Storing only the weights as int8, with a scale per block of 64, and expanding them at start-up keeps scores within about 0.1 logit at 101 MB. On the full held-out sets it scores the same as the original: 0.961 AUC per video, 0.926 per frame and 0.939 on generated images.
+- **Tiny checkpoints.** Only the trainable weights are saved (178 KB per detector); the frozen backbone is fetched by name.
+- **Robustness training (GPU path).** Random JPEG recompression, blur and resizing during training, so the detector does not learn to spot compression differences instead of manipulation.
 - **Leak-free evaluation.** Video datasets are split by video, never by frame, and two GenImage generators are held out of training completely.
 - **Two shortcuts, found and removed.** The first scene model scored 0.98 AUC, yet it called a real photo fake and a Stable Diffusion image real once they were saved differently. Two things were going on:
   - GenImage's real photos are JPEGs and its generated images are PNGs, so the model had learned "JPEG artefacts mean real" (the bias described by Grommelt et al., 2024). Training now re-encodes every image, real and fake, as JPEG at random quality and scale, and the headline numbers are measured with every test image saved as JPEG.
@@ -61,12 +67,22 @@ Detectors trained from scratch tend to memorise the artefacts of the generators 
 
 ## Run it
 
+The browser version, as published:
+
 ```bash
-pip install -e ".[app]"
-uvicorn app.server:app --port 7860   # open http://localhost:7860
+pip install -e ".[export]"
+python scripts/export_web.py                        # builds app/frontend/model
+python -m http.server 7860 -d app/frontend          # open http://localhost:7860
+node --test tests/js/*.test.mjs                     # browser image handling against OpenCV
 ```
 
-The app reads `models/face.pt` and `models/scene.pt`. The CLIP backbone and face detector download from the Hugging Face Hub on first start.
+As an API you host, with the Python pipeline:
+
+```bash
+pip install -e ".[app]"
+uvicorn app.server:app --port 7860
+curl -s localhost:7860/api/analyze -F file=@photo.jpg
+```
 
 From Python:
 
@@ -97,14 +113,15 @@ Any folder of `real/` and `fake/` images works as training data: see `configs/` 
 
 ## Deploy it
 
-The repo ships a `Dockerfile` for Hugging Face Spaces. The `Deploy to Hugging Face Spaces` workflow publishes it on every push to `main` once the repo has a `HF_TOKEN` secret and an `HF_SPACE` variable (for example `your-name/unmask`).
+Every push to `main` runs `.github/workflows/pages.yml`: it builds the browser model from the public CLIP weights and the checkpoints in `models/`, checks its scores against the original, and publishes `app/frontend` to GitHub Pages. The `Dockerfile` runs the API on any container host.
 
 ## Project layout
 
 ```
 src/unmask/      model, face finding, calibration, pipeline, training, evaluation, export
-app/             FastAPI server and the web interface
-scripts/         CPU baseline, dataset preparation, Space deployment
+app/frontend/    the web interface and browser engine (static)
+app/server.py    optional FastAPI service
+scripts/         CPU baseline, dataset preparation, browser export
 kaggle/          GPU training notebook
 configs/         training configurations
 tests/           unit and API tests (run offline with tiny models)
