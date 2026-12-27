@@ -2,8 +2,8 @@ const $ = (id) => document.getElementById(id);
 const LOW = 0.35, HIGH = 0.65;
 
 const SAMPLES = [
-  { src: "assets/samples/real.jpg", name: "harbour.jpg", label: "Real photo" },
-  { src: "assets/samples/generated.jpg", name: "doormat.jpg", label: "Stable Diffusion 1.5" },
+  { src: "assets/samples/real.jpg", thumb: "assets/samples/real-small.webp", name: "harbour.jpg", label: "Real photo" },
+  { src: "assets/samples/generated.jpg", thumb: "assets/samples/generated-small.webp", name: "doormat.jpg", label: "Stable Diffusion 1.5" },
 ];
 
 const state = { result: null, image: null, file: null };
@@ -441,18 +441,17 @@ async function init() {
   stage.addEventListener("drop", (e) => e.dataTransfer.files[0] && examine(e.dataTransfer.files[0]));
 
   const row = document.querySelector(".sample-row");
-  const available = await Promise.all(SAMPLES.map((s) => fetch(s.src, { method: "HEAD" }).then((r) => r.ok).catch(() => false)));
-  SAMPLES.forEach((s, i) => {
-    if (!available[i]) return;
+  // the full photo is only fetched when someone picks it
+  SAMPLES.forEach((s) => {
     const b = el("button", { class: "sample", type: "button" });
-    b.append(el("img", { src: s.src, alt: "" }), el("span", {}, s.label));
+    b.append(el("img", { src: s.thumb, alt: "", width: 128, height: 96 }), el("span", {}, s.label));
     b.addEventListener("click", async () => {
       const blob = await (await fetch(s.src)).blob();
       examine(new File([blob], s.name, { type: "image/jpeg" }));
     });
     row.append(b);
   });
-  $("samples").hidden = !available.some(Boolean);
+  $("samples").hidden = false;
 
   loadResults();
 }
