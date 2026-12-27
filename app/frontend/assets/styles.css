@@ -356,7 +356,6 @@ h1, h2, h3 { font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .res-body td.num { text-align: right; width: 4.5em; }
 .auc-bar { position: relative; height: 12px; background: repeating-linear-gradient(to right, var(--faint) 0 1px, transparent 1px 10%); min-width: 120px; }
 .auc-bar i { position: absolute; left: 0; top: 2px; bottom: 2px; background: var(--ink); }
-.auc-bar.held i { background: var(--ochre); }
 .res-note { font-size: 14px; color: #46525c; margin: 12px 0 0; }
 .muted { color: #46525c; }
 

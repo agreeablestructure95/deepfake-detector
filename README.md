@@ -19,24 +19,20 @@ All numbers are on data the models never saw during training.
 | Per video (3 frames averaged) | **0.961** | 90.4% | 10.0% |
 | Per frame | 0.925 | 85.0% | 15.1% |
 
-**AI-generated images**: GenImage, one row per generator, each scored against real photos.
+**AI-generated images**, one crop per picture, tested on collections the detector never trained on:
 
-| Generator | AUC | Accuracy |
-|---|---|---|
-| ADM (guided diffusion) | 0.937 | 87.3% |
-| **BigGAN**, never seen in training | 0.889 | 85.3% |
-| GLIDE | 0.990 | 88.9% |
-| **Midjourney**, never seen in training | 0.888 | 85.7% |
-| Stable Diffusion 1.5 | 0.949 | 87.3% |
-| VQDM | 0.943 | 87.5% |
-| Wukong | 0.912 | 86.0% |
-| **All generators** | **0.939** | 86.7% |
+| Test | First version | **Now** | Real pictures wrongly flagged |
+|---|---|---|---|
+| Generators from 2024 to 2026, none seen in training | 0.766 | **0.809** | 31% → 17% |
+| Pictures posted on Reddit | 0.400 | **0.852** | 77% → 8% |
+| The same pictures, shrunk and saved again | 0.451 | **0.779** | 68% → 28% |
+| Older generators (GenImage) | **0.939** | 0.860 | 10% → 15% |
 
-Every test image is saved as JPEG (quality 90) before scoring, so file format gives nothing away; 1750 test images, half real. Equal error rate overall: 13.3%.
+Scores are AUC: 0.5 is a coin flip, 1.0 is perfect. "Flagged" means scored 65% or higher.
 
-The per-generator rows come from a model trained without BigGAN and Midjourney. The model in the app uses the same recipe with every generator in training, and the last row is its score.
+**The first version was worse than its headline.** It scored 0.939 on test pictures from GenImage, the collection it was trained on, and still 0.89 on two generators kept out of training. On ordinary pictures from Reddit it called 77% of the real ones fake. Holding out generators was not enough: the real photos have to come from somewhere new too. The current head keeps the same encoder and adds training pictures from more than 50 recent generators and five more photo collections. The price is some accuracy on older generators.
 
-These come from the CPU baseline described below: a frozen CLIP encoder with one trained linear layer per detector. The GPU training path (v2) is in [`kaggle/train_v2.ipynb`](kaggle/train_v2.ipynb).
+The settings were compared on these same tests, so read the numbers as slightly generous. A version that also tunes the encoder is being trained (`scripts/scene_data.py`, `scripts/train_scene.py`).
 
 ## How it works
 
@@ -54,15 +50,15 @@ Detectors trained from scratch tend to memorise the artefacts of the generators 
 
 - **Grad-CAM without autograd.** Browsers cannot run backpropagation through an ONNX model. The heatmap only needs the gradient through CLIP's last block, so `src/unmask/web.py` derives it by hand and puts it in the exported graph. A test checks it against PyTorch autograd to 1e-7.
 - **One download, two detectors.** Both heads sit on the same frozen encoder, so the browser loads it once and takes the head as an input.
-- **8-bit storage, 32-bit arithmetic.** Standard dynamic quantisation shrank the model to 96 MB but moved scores by about one logit, enough to flip verdicts. Storing only the weights as int8, with a scale per block of 64, and expanding them at start-up keeps scores within about 0.1 logit at 101 MB. On the full held-out sets it scores the same as the original: 0.961 AUC per video, 0.926 per frame and 0.939 on generated images.
+- **8-bit storage, 32-bit arithmetic.** Standard dynamic quantisation shrank the model to 96 MB but moved scores by about one logit, enough to flip verdicts. Storing only the weights as int8, with a scale per block of 64, and expanding them at start-up keeps scores within about 0.1 logit at 101 MB. On the full face test it scores the same as the original: 0.961 AUC per video and 0.926 per frame.
 - **Tiny checkpoints.** Only the trainable weights are saved (178 KB per detector); the frozen backbone is fetched by name.
 - **Robustness training (GPU path).** Random JPEG recompression, blur and resizing during training, so the detector does not learn to spot compression differences instead of manipulation.
 - **Leak-free evaluation.** Video datasets are split by video, never by frame, and two GenImage generators are held out of training completely.
-- **Two shortcuts, found and removed.** The first scene model scored 0.98 AUC, yet it called a real photo fake and a Stable Diffusion image real once they were saved differently. Two things were going on:
+- **Shortcuts, found and removed.** The first scene model scored 0.98 AUC, yet it called a real photo fake and a Stable Diffusion image real once they were saved differently. Two things were going on:
   - GenImage's real photos are JPEGs and its generated images are PNGs, so the model had learned "JPEG artefacts mean real" (the bias described by Grommelt et al., 2024). Training now re-encodes every image, real and fake, as JPEG at random quality and scale, and the headline numbers are measured with every test image saved as JPEG.
   - My own preprocessing downscaled images larger than 448 px. Generated images are usually 512 px and the real ones smaller, so "slightly smoothed" had become a sign of "fake", and any large real photo looked generated. The scene model now only ever sees native-resolution crops.
 
-  The honest numbers are lower than the first ones, and they are the ones reported here.
+  A third one only showed up on data from elsewhere: see the Reddit row above.
 - **Edge export.** `unmask.export` produces ONNX and INT8 models and reports size, CPU latency and the probability drift introduced by quantisation.
 
 ## Run it
@@ -138,7 +134,7 @@ Use it to decide what deserves a closer look, never as the only basis for an acc
 ## Roadmap
 
 - [x] CPU baseline for faces and generated images, with calibrated scores and heatmaps
-- [ ] v2: LN-tuned CLIP ViT-L/14 trained on a GPU
+- [ ] v2: the encoder's norm layers tuned on 2023-2026 generators
 - [ ] Cross-dataset evaluation on FaceForensics++ and Celeb-DF v2
 - [ ] Temporal model for video instead of frame averaging
 - [ ] Audio deepfake detection
@@ -147,6 +143,7 @@ Use it to decide what deserves a closer look, never as the only basis for an acc
 
 - Code: MIT.
 - [GenImage](https://github.com/GenImage-Dataset/GenImage) (Zhu et al., NeurIPS 2023), via the [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage) subset: CC BY-NC-SA 4.0. The scene model and the sample images inherit its non-commercial terms.
+- [OpenFake](https://huggingface.co/datasets/ComplexDataLab/OpenFake) (training split for training, test and Reddit splits for testing) and [Community Forensics](https://huggingface.co/datasets/OwensLab/CommunityForensics-Small) (Park and Owens, CVPR 2025).
 - Face crops from the [Deepfake Detection Challenge](https://ai.meta.com/datasets/dfdc/) (Dolhansky et al., 2020), via [dfb-data/deep-fake-detection-cropped](https://huggingface.co/datasets/dfb-data/deep-fake-detection-cropped): research use.
 - [CLIP](https://huggingface.co/openai/clip-vit-base-patch16) (Radford et al., 2021) and [YuNet](https://huggingface.co/opencv/face_detection_yunet) (OpenCV Zoo).
 

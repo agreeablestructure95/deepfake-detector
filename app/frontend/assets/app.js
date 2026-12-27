@@ -383,11 +383,9 @@ function downloadReport() {
 }
 
 // ----- results section -------------------------------------------------
-const GEN_NAMES = { SD14: "Stable Diffusion 1.4", SD15: "Stable Diffusion 1.5", ADM: "ADM (guided diffusion)" };
-
-function aucRow(name, s, held) {
+function aucRow(name, s) {
   const tr = el("tr");
-  const bar = el("div", { class: `auc-bar${held ? " held" : ""}` });
+  const bar = el("div", { class: "auc-bar" });
   const i = el("i");
   i.style.width = `${Math.max(0, (s.auc - 0.5) / 0.5) * 100}%`;
   bar.append(i);
@@ -419,11 +417,11 @@ async function loadResults() {
       `${card.face.test_videos} test videos never used in training, three frames averaged per video. Accuracy per video: ${pct(card.face.video_level.accuracy)}.`));
   } else face.append(el("p", { class: "muted" }, "No results published yet."));
   if (card.scene) {
-    const t = table(["Generator", "AUC", "0.5 to 1.0"]);
-    Object.entries(card.scene.per_generator).forEach(([g, s]) =>
-      t.tBodies[0].append(aucRow(s.held_out ? `${GEN_NAMES[g] || g}, not seen in training` : GEN_NAMES[g] || g, s, s.held_out)));
+    const t = table(["Test", "AUC", "0.5 to 1.0"]);
+    card.scene.tests.forEach((r) => t.tBodies[0].append(aucRow(r.name, r)));
+    const web = card.scene.tests[1];
     scene.append(t, el("p", { class: "res-note" },
-      `Each row compares one generator's images with real photos, all saved as JPEG so file format gives nothing away. Ochre rows are generators left out of training entirely, the honest test of generalisation. Overall AUC: ${card.scene.validation.auc.toFixed(3)}.`));
+      `Of the real pictures from Reddit, ${pct(web.false_alarms)} are wrongly called manipulated, and ${pct(web.caught)} of the generated ones are caught. The rest come back as inconclusive or authentic. The first version of this detector got ${pct(web.before.false_alarms)} of those real pictures wrong.`));
   } else scene.append(el("p", { class: "muted" }, "No results published yet."));
 }
 
