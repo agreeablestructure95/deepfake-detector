@@ -160,4 +160,4 @@ Use it to decide what deserves a closer look, never as the only basis for an acc
 
 ---
 
-Built by [Siddharth T. Selvan](https://www.linkedin.com/in/siddharth-thamarai-selvan-443687273/), with AI pair-programming assistance (Claude). Design decisions, experiments and results are documented above and in the commit history.
+Built by [Siddharth T. Selvan](https://agreeablestructure95.github.io/), with AI pair-programming assistance (Claude). Design decisions, experiments and results are documented above and in the commit history.
