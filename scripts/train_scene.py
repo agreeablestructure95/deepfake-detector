@@ -86,10 +86,8 @@ def train(args):
         seen += 32
         if time.time() - last > 600 or seen == 320:
             last = time.time()
-            print(
-                f"{seen} crops, {seen / (last - start):.1f} a second, loss {np.mean(losses[-400:]):.3f}, half {half}",
-                flush=True,
-            )
+            speed, loss_now = seen / (last - start), np.mean(losses[-400:])
+            print(f"{seen} crops, {speed:.1f} a second, loss {loss_now:.3f}, half {half}", flush=True)
             model.save(str(args.out))
     model.save(str(args.out))
     print("trained on", seen, "crops")
