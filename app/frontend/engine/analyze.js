@@ -8,8 +8,10 @@ const verdict = (p) => (p >= HIGH ? "likely_manipulated" : p <= LOW ? "likely_au
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 export class Analyzer {
-  constructor({ ort, encoder, faces, heads }) {
-    Object.assign(this, { ort, encoder, faces, heads });
+  // norms: the encoder's LayerNorm weights, first the face detector's, then the scene detector's.
+  constructor({ ort, encoder, faces, heads, norms = new Float32Array(0) }) {
+    const half = norms.length / 2;
+    Object.assign(this, { ort, encoder, faces, heads, norms: { face: norms.slice(0, half), scene: norms.slice(half) } });
   }
 
   // images: size x size crops. Returns a logit and a heatmap for each.
@@ -20,6 +22,7 @@ export class Analyzer {
       const { features, cam } = await this.encoder.run({
         image: new this.ort.Tensor("float32", toTensor([img], size), [1, 3, size, size]),
         head: new this.ort.Tensor("float32", weight, [weight.length]),
+        norms: new this.ort.Tensor("float32", this.norms[kind], [this.norms[kind].length]),
       });
       const logit = weight.reduce((z, w, i) => z + w * features.data[i], head.bias);
       const heatmap = Array.from({ length: grid }, (_, y) => Array.from(cam.data.subarray(y * grid, (y + 1) * grid)));

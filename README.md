@@ -19,20 +19,24 @@ All numbers are on data the models never saw during training.
 | Per video (3 frames averaged) | **0.961** | 90.4% | 10.0% |
 | Per frame | 0.925 | 85.0% | 15.1% |
 
-**AI-generated images**, one crop per picture, tested on collections the detector never trained on:
+**AI-generated images**, one crop per picture:
 
-| Test | First version | **Now** | Real pictures wrongly flagged |
+| Test | First version | Now | Real pictures wrongly flagged |
 |---|---|---|---|
-| Generators from 2024 to 2026, none seen in training | 0.766 | **0.809** | 31% → 17% |
-| Pictures posted on Reddit | 0.400 | **0.852** | 77% → 8% |
-| The same pictures, shrunk and saved again | 0.451 | **0.779** | 68% → 28% |
-| Older generators (GenImage) | **0.939** | 0.860 | 10% → 15% |
+| Generators from 2024 to 2026, none seen in training | 0.767 | **0.866** | 31% → 13% |
+| Pictures posted on Reddit | 0.404 | **0.848** | 75% → 9% |
+| The same pictures, shrunk and saved again | 0.462 | **0.860** | 67% → 24% |
+| Older generators (GenImage) | **0.936** | 0.882 | 12% → 12% |
 
 Scores are AUC: 0.5 is a coin flip, 1.0 is perfect. "Flagged" means scored 65% or higher.
 
-**The first version was worse than its headline.** It scored 0.939 on test pictures from GenImage, the collection it was trained on, and still 0.89 on two generators kept out of training. On ordinary pictures from Reddit it called 77% of the real ones fake. Holding out generators was not enough: the real photos have to come from somewhere new too. The current head keeps the same encoder and adds training pictures from more than 50 recent generators and five more photo collections. The price is some accuracy on older generators.
+**The first version was worse than its headline.** It scored 0.939 on test pictures from GenImage, the collection it was trained on, and still 0.89 on two generators kept out of training. On ordinary pictures from Reddit it called three out of four real ones fake. Holding out generators was not enough: the real photos have to come from somewhere new too.
 
-The settings were compared on these same tests, so read the numbers as slightly generous. A version that also tunes the encoder is being trained (`scripts/scene_data.py`, `scripts/train_scene.py`).
+**What changed.** The encoder's norm layers are now tuned as well as the last layer, on crops from more than 50 recent generators, hundreds of older ones and seven photo collections. It took no GPU: three runs of 4.5 hours each on GitHub's free machines, averaged into one model. The price is some accuracy on older generators.
+
+**Where it still falls short.** It misses nearly half of the generated pictures on Reddit, calling them inconclusive or authentic. A real photo that has been shrunk and saved again is still wrongly flagged about a quarter of the time.
+
+Three mixes of training data were compared on a quarter of these test pictures. The table uses the other three quarters, 6,513 pictures, though earlier versions were tried on some of them too. Only 228 of the Reddit pictures are real, so that row's error rate could be a few points off.
 
 ## How it works
 
@@ -44,12 +48,12 @@ The settings were compared on these same tests, so read the numbers as slightly 
 
 ### Why CLIP
 
-Detectors trained from scratch tend to memorise the artefacts of the generators in their training set and collapse on new ones. CLIP's general-purpose features transfer much better: a linear classifier on frozen CLIP features is a strong baseline for unseen generators (Ojha et al., CVPR 2023), and tuning only CLIP's LayerNorm parameters improves on it while keeping that generality (Cozzolino et al., CVPRW 2024). Unmask uses the first as its CPU baseline and the second for GPU training.
+Detectors trained from scratch tend to memorise the artefacts of the generators in their training set and collapse on new ones. CLIP's general-purpose features transfer much better: a linear classifier on frozen CLIP features is a strong baseline for unseen generators (Ojha et al., CVPR 2023), and tuning only CLIP's LayerNorm parameters improves on it while keeping that generality (Cozzolino et al., CVPRW 2024). Unmask uses the first for faces and the second for whole images.
 
 ### Engineering details
 
 - **Grad-CAM without autograd.** Browsers cannot run backpropagation through an ONNX model. The heatmap only needs the gradient through CLIP's last block, so `src/unmask/web.py` derives it by hand and puts it in the exported graph. A test checks it against PyTorch autograd to 1e-7.
-- **One download, two detectors.** Both heads sit on the same frozen encoder, so the browser loads it once and takes the head as an input.
+- **One download, two detectors.** They share CLIP's encoder and differ only in its norm layers and the last layer, about 0.05% of the weights. The browser loads the encoder once and takes those as inputs.
 - **8-bit storage, 32-bit arithmetic.** Standard dynamic quantisation shrank the model to 96 MB but moved scores by about one logit, enough to flip verdicts. Storing only the weights as int8, with a scale per block of 64, and expanding them at start-up keeps scores within about 0.1 logit at 101 MB. On the full face test it scores the same as the original: 0.961 AUC per video and 0.926 per frame.
 - **Tiny checkpoints.** Only the trainable weights are saved (178 KB per detector); the frozen backbone is fetched by name.
 - **Robustness training (GPU path).** Random JPEG recompression, blur and resizing during training, so the detector does not learn to spot compression differences instead of manipulation.
@@ -99,11 +103,18 @@ print(result["verdict"], result["p_fake"])
 **CPU baseline (no GPU needed, about an hour on two cores):**
 
 ```bash
-python scripts/build_baseline.py face  --frames 3
-python scripts/build_baseline.py scene --shards 2 --val-shards 1
+python scripts/build_baseline.py face --frames 3
 ```
 
-**v2 on a GPU:** open [`kaggle/train_v2.ipynb`](kaggle/train_v2.ipynb) on Kaggle, enable a GPU and choose *Run all*. It prepares the data, LN-tunes CLIP ViT-L/14 for both detectors, evaluates on held-out sets, exports INT8 models and uploads the results to the Hugging Face Hub.
+**The whole-image detector (no GPU, a few hours):** change `configs/scene_runs.json` and push, and [GitHub's machines](.github/workflows/train.yml) do the rest. By hand:
+
+```bash
+python scripts/scene_data.py --shard 0            # training crops, one of 8 shards
+python scripts/train_scene.py --crops crops --hours 4.5 --seed 0 --out run-0.pt
+python scripts/train_scene.py --average run-*.pt --out models/scene.pt
+```
+
+**A larger model on a GPU:** open [`kaggle/train_v2.ipynb`](kaggle/train_v2.ipynb) on Kaggle, enable a GPU and choose *Run all*. It prepares the data, LN-tunes CLIP ViT-L/14 for both detectors, evaluates on held-out sets, exports INT8 models and uploads the results to the Hugging Face Hub.
 
 Any folder of `real/` and `fake/` images works as training data: see `configs/` and `python -m unmask.train --help`.
 
@@ -134,7 +145,7 @@ Use it to decide what deserves a closer look, never as the only basis for an acc
 ## Roadmap
 
 - [x] CPU baseline for faces and generated images, with calibrated scores and heatmaps
-- [ ] v2: the encoder's norm layers tuned on 2023-2026 generators
+- [x] v2: the encoder's norm layers tuned on 2023-2026 generators
 - [ ] Cross-dataset evaluation on FaceForensics++ and Celeb-DF v2
 - [ ] Temporal model for video instead of frame averaging
 - [ ] Audio deepfake detection

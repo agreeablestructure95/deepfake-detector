@@ -2,54 +2,54 @@
   "tests": [
     {
       "name": "Generators from 2024 to 2026, none seen in training",
-      "n": 3848,
-      "n_fake": 1928,
-      "auc": 0.8092,
-      "caught": 0.6587,
-      "false_alarms": 0.1734,
+      "n": 2886,
+      "n_fake": 1436,
+      "auc": 0.8655,
+      "caught": 0.6929,
+      "false_alarms": 0.1324,
       "before": {
-        "auc": 0.7659,
-        "caught": 0.6929,
-        "false_alarms": 0.3094
+        "auc": 0.7667,
+        "caught": 0.695,
+        "false_alarms": 0.3055
       }
     },
     {
       "name": "Pictures posted on Reddit",
-      "n": 1542,
-      "n_fake": 1247,
-      "auc": 0.8519,
-      "caught": 0.5533,
-      "false_alarms": 0.0847,
+      "n": 1157,
+      "n_fake": 929,
+      "auc": 0.8476,
+      "caught": 0.5468,
+      "false_alarms": 0.0877,
       "before": {
-        "auc": 0.3999,
-        "caught": 0.6135,
-        "false_alarms": 0.7661
+        "auc": 0.4036,
+        "caught": 0.6179,
+        "false_alarms": 0.75
       }
     },
     {
       "name": "The same Reddit pictures, shrunk and saved again",
-      "n": 1542,
-      "n_fake": 1247,
-      "auc": 0.7788,
-      "caught": 0.7033,
-      "false_alarms": 0.278,
+      "n": 1157,
+      "n_fake": 929,
+      "auc": 0.8595,
+      "caught": 0.7966,
+      "false_alarms": 0.2412,
       "before": {
-        "auc": 0.4509,
-        "caught": 0.5958,
-        "false_alarms": 0.678
+        "auc": 0.4615,
+        "caught": 0.592,
+        "false_alarms": 0.6667
       }
     },
     {
       "name": "Older generators (GenImage)",
-      "n": 1750,
-      "n_fake": 875,
-      "auc": 0.8603,
-      "caught": 0.6903,
-      "false_alarms": 0.1486,
+      "n": 1313,
+      "n_fake": 644,
+      "auc": 0.8824,
+      "caught": 0.7236,
+      "false_alarms": 0.1166,
       "before": {
-        "auc": 0.9392,
-        "caught": 0.8091,
-        "false_alarms": 0.1017
+        "auc": 0.9358,
+        "caught": 0.8043,
+        "false_alarms": 0.1151
       }
     }
   ]

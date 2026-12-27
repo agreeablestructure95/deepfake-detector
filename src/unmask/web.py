@@ -1,8 +1,8 @@
 """One ONNX model for the browser: features and Grad-CAM in a single pass.
 
-Both deployed detectors are linear heads on the same frozen CLIP encoder, so
-the browser needs the encoder once. The head is an input, which lets one
-session serve both detectors.
+Both deployed detectors share CLIP's encoder and differ only in a linear head
+and in the encoder's LayerNorm weights, 0.05% of the total. Both are inputs
+here, so the browser downloads the encoder once and one session serves both.
 
 Browsers have no autograd. Grad-CAM here only needs the gradient of the logit
 with respect to the patch tokens entering the last transformer block, and
@@ -13,15 +13,17 @@ part of the graph. tests/test_web.py checks it against autograd.
 
 from __future__ import annotations
 
+import copy
 import math
 
 import torch
+import torch.nn.functional as F
 from torch import nn
 
 from .model import CLIPDetector
 
 
-def layernorm_backward(ln: nn.LayerNorm, x: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
+def layernorm_backward(ln: GivenNorm, x: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
     """Gradient with respect to x, given the gradient g with respect to ln(x)."""
     centred = x - x.mean(-1, keepdim=True)
     sigma = torch.sqrt((centred * centred).mean(-1, keepdim=True) + ln.eps)
@@ -30,12 +32,35 @@ def layernorm_backward(ln: nn.LayerNorm, x: torch.Tensor, g: torch.Tensor) -> to
     return (u - u.mean(-1, keepdim=True) - xhat * (u * xhat).mean(-1, keepdim=True)) / sigma
 
 
+class GivenNorm(nn.Module):
+    """A LayerNorm whose weight and bias are handed over on every call."""
+
+    def __init__(self, ln: nn.LayerNorm):
+        super().__init__()
+        self.shape, self.eps = tuple(ln.normalized_shape), ln.eps
+        self.weight = self.bias = None
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return F.layer_norm(x, self.shape, self.weight, self.bias, self.eps)
+
+
+def norm_weights(detector: CLIPDetector) -> torch.Tensor:
+    """Every LayerNorm weight and bias of the encoder, end to end."""
+    norms = [m for m in detector.vision.modules() if isinstance(m, nn.LayerNorm)]
+    return torch.cat([torch.cat([m.weight, m.bias]) for m in norms]).detach()
+
+
 class WebEncoder(nn.Module):
-    """(pixels, head) -> (features, cam). Logit = features @ head + bias."""
+    """(pixels, head, norms) -> (features, cam). Logit = features @ head + bias."""
 
     def __init__(self, detector: CLIPDetector):
         super().__init__()
-        v = detector.vision
+        v = copy.deepcopy(detector.vision)
+        for parent in list(v.modules()):
+            for name, m in list(parent.named_children()):
+                if isinstance(m, nn.LayerNorm):
+                    setattr(parent, name, GivenNorm(m))
+        self.given = [m for m in v.modules() if isinstance(m, GivenNorm)]
         self.v = getattr(v, "vision_model", v)
         self.register_buffer("mean", detector.mean.clone())
         self.register_buffer("std", detector.std.clone())
@@ -45,8 +70,10 @@ class WebEncoder(nn.Module):
         b, n, d = t.shape
         return t.reshape(b, n, self.heads, d // self.heads).transpose(1, 2)  # b, heads, n, dim
 
-    def forward(self, image: torch.Tensor, head: torch.Tensor):
-        v = self.v
+    def forward(self, image: torch.Tensor, head: torch.Tensor, norms: torch.Tensor):
+        v, d = self.v, int(head.shape[0])
+        for i, m in enumerate(self.given):
+            m.weight, m.bias = norms[2 * i * d : (2 * i + 1) * d], norms[(2 * i + 1) * d : (2 * i + 2) * d]
         norm = getattr(v, "pre_layrnorm", None) or v.pre_layernorm
         x = norm(v.embeddings((image - self.mean) / self.std))
         layers = v.encoder.layers

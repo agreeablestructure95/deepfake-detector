@@ -5,6 +5,7 @@
   encoder.onnx  CLIP ViT-B/16 with Grad-CAM built in (weights stored in 8 bits)
   faces.onnx    YuNet face detector
   heads.json    both linear heads, their temperatures
+  norms.bin     both sets of LayerNorm weights, 32-bit floats: faces, then scenes
   *_results.json
 
 The two ONNX files are built from public weights at deploy time rather than
@@ -26,7 +27,7 @@ from onnxruntime.quantization.shape_inference import quant_pre_process
 
 from unmask.faces import YUNET_FILE, YUNET_REPO
 from unmask.model import CLIPDetector
-from unmask.web import WebEncoder
+from unmask.web import WebEncoder, norm_weights
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -71,7 +72,7 @@ def store_8bit(src: Path, dst: Path) -> None:
     onnx.save(model, str(dst))
 
 
-def check(fp32: Path, small: Path, heads: dict) -> None:
+def check(fp32: Path, small: Path, heads: dict, norms: np.ndarray) -> None:
     """Stop the build if the small model disagrees with the original."""
     import onnxruntime as ort
     from PIL import Image
@@ -86,7 +87,7 @@ def check(fp32: Path, small: Path, heads: dict) -> None:
     x = np.stack(crops).transpose(0, 3, 1, 2).astype(np.float32) / 255
     w = np.array(heads["scene"]["weight"], np.float32)
     (a, cam_a), (b, cam_b) = (
-        ort.InferenceSession(str(p)).run(None, {"image": x, "head": w}) for p in (fp32, small)
+        ort.InferenceSession(str(p)).run(None, {"image": x, "head": w, "norms": norms}) for p in (fp32, small)
     )
     gap = float(np.abs((a - b) @ w).max() / heads["scene"]["temperature"])
     print(f"largest logit gap {gap:.3f}, mean heatmap gap {np.abs(cam_a - cam_b).mean():.4f}")
@@ -104,10 +105,9 @@ def main():
 
     dets = {k: CLIPDetector.load(str(args.models / f"{k}.pt")) for k in ("face", "scene")}
     a, b = (d.vision.state_dict() for d in dets.values())
-    if any(not torch.equal(a[k], b[k]) for k in a):
-        raise SystemExit(
-            "The detectors no longer share a backbone, so each needs its own encoder."
-        )
+    tuned = {k.removeprefix("vision.") for k in dets["face"].tuned_keys()}
+    if any(not torch.equal(a[k], b[k]) for k in a if k not in tuned):
+        raise SystemExit("The detectors no longer share a backbone, so each needs its own encoder.")
     heads = {
         k: {
             "weight": [round(x, 7) for x in d.head[1].weight[0].tolist()],
@@ -116,15 +116,17 @@ def main():
         }
         for k, d in dets.items()
     }
+    norms = {k: norm_weights(d).numpy().astype("<f4") for k, d in dets.items()}
+    (args.out / "norms.bin").write_bytes(norms["face"].tobytes() + norms["scene"].tobytes())
     (args.out / "heads.json").write_text(json.dumps({"size": 224, **heads}))
 
     with tempfile.TemporaryDirectory() as tmp:
         fp32, prepared = Path(tmp) / "fp32.onnx", Path(tmp) / "prepared.onnx"
         torch.onnx.export(
             WebEncoder(dets["face"]).eval(),
-            (torch.rand(2, 3, 224, 224), torch.rand(768)),
+            (torch.rand(2, 3, 224, 224), torch.rand(768), torch.from_numpy(norms["face"])),
             str(fp32),
-            input_names=["image", "head"],
+            input_names=["image", "head", "norms"],
             output_names=["features", "cam"],
             dynamic_axes={"image": {0: "n"}, "features": {0: "n"}, "cam": {0: "n"}},
             opset_version=17,
@@ -132,7 +134,7 @@ def main():
         )
         quant_pre_process(str(fp32), str(prepared), skip_symbolic_shape=True)
         store_8bit(prepared, args.out / "encoder.onnx")
-        check(fp32, args.out / "encoder.onnx", heads)
+        check(fp32, args.out / "encoder.onnx", heads, norms["scene"])
         if args.fp32:
             shutil.copy(fp32, args.fp32)
     shutil.copy(hf_hub_download(YUNET_REPO, YUNET_FILE), args.out / "faces.onnx")
