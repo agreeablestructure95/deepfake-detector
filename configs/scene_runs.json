@@ -1,0 +1,8 @@
+{"data": "v1", "shards": 8, "runs": [
+ {"name": "even-0", "args": "--seed 0 --modern 0.5 --hours 4.5"},
+ {"name": "even-1", "args": "--seed 1 --modern 0.5 --hours 4.5"},
+ {"name": "even-2", "args": "--seed 2 --modern 0.5 --hours 4.5"},
+ {"name": "new-0", "args": "--seed 3 --modern 0.75 --hours 4.5"},
+ {"name": "new-1", "args": "--seed 4 --modern 0.75 --hours 4.5"},
+ {"name": "new-2", "args": "--seed 5 --modern 0.75 --hours 4.5"}
+]}

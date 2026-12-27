@@ -1,0 +1,22 @@
+{
+ "generated": [
+  "HFCF_small_60.parquet",
+  "HFCF_small_23.parquet",
+  "HFCF_small_47.parquet",
+  "HFCF_small_51.parquet",
+  "HFCF_small_40.parquet",
+  "HFCF_small_59.parquet",
+  "HFCF_small_37.parquet",
+  "HFCF_small_31.parquet",
+  "HFCF_small_21.parquet",
+  "HFCF_small_67.parquet",
+  "HFCF_small_68.parquet",
+  "HFCF_small_76.parquet"
+ ],
+ "real": [
+  "HFCF_small_118.parquet",
+  "HFCF_small_101.parquet",
+  "HFCF_small_157.parquet",
+  "HFCF_small_115.parquet"
+ ]
+}

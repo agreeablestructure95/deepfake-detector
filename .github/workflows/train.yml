@@ -1,0 +1,53 @@
+name: Train the image detector
+# Starts when configs/scene_runs.json changes. Runs on GitHub's free machines, no GPU.
+on: { push: { branches: [main], paths: [configs/scene_runs.json] } }
+permissions: { contents: read }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { runs: "${{ steps.r.outputs.runs }}", shards: "${{ steps.r.outputs.shards }}", data: "${{ steps.r.outputs.data }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        run: jq -r '"runs=" + (.runs|tojson), "shards=" + ([range(.shards)]|tojson), "data=" + .data' configs/scene_runs.json >> "$GITHUB_OUTPUT"
+  data:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { shard: "${{ fromJson(needs.plan.outputs.shards) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      # kept in the cache, not as a download: the pictures belong to the datasets they come from
+      - id: have
+        uses: actions/cache@v4
+        with: { path: "crops", key: "crops-${{ needs.plan.outputs.data }}-${{ matrix.shard }}", lookup-only: true }
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - if: steps.have.outputs.cache-hit != 'true'
+        run: pip install -q pyarrow huggingface_hub pillow numpy && python scripts/scene_data.py --shard ${{ matrix.shard }} && ls -l crops
+  train:
+    needs: [plan, data]
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy: { fail-fast: false, matrix: { include: "${{ fromJson(needs.plan.outputs.runs) }}" } }
+    name: "train ${{ matrix.name }}"
+    steps:
+      - uses: actions/checkout@v4
+      - { uses: actions/cache/restore@v4, with: { path: crops, key: "crops-${{ needs.plan.outputs.data }}-0", fail-on-cache-miss: true } }
+      - { uses: actions/cache/restore@v4, with: { path: crops, key: "crops-${{ needs.plan.outputs.data }}-1" } }
+      - { uses: actions/cache/restore@v4, with: { path: crops, key: "crops-${{ needs.plan.outputs.data }}-2" } }
+      - { uses: actions/cache/restore@v4, with: { path: crops, key: "crops-${{ needs.plan.outputs.data }}-3" } }
+      - { uses: actions/cache/restore@v4, with: { path: crops, key: "crops-${{ needs.plan.outputs.data }}-4" } }
+      - { uses: actions/cache/restore@v4, with: { path: crops, key: "crops-${{ needs.plan.outputs.data }}-5" } }
+      - { uses: actions/cache/restore@v4, with: { path: crops, key: "crops-${{ needs.plan.outputs.data }}-6" } }
+      - { uses: actions/cache/restore@v4, with: { path: crops, key: "crops-${{ needs.plan.outputs.data }}-7" } }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: |
+          ls -l crops; lscpu | grep "Model name"
+          pip install -q torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers==5.27.1 -e .
+          python scripts/train_scene.py ${{ matrix.args }} --out scene.pt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "scene-${{ matrix.name }}", path: scene.pt, if-no-files-found: ignore }
