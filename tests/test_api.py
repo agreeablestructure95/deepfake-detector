@@ -52,4 +52,4 @@ def test_rejects_unreadable_image(client):
 
 
 def test_frontend_served(client):
-    assert "Examination report" in client.get("/").text
+    assert "Evidence" in client.get("/").text
