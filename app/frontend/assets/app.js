@@ -46,8 +46,8 @@ function heatCanvas(grid) {
   const img = ctx.createImageData(n, n);
   grid.forEach((row, y) => row.forEach((v, x) => {
     const i = (y * n + x) * 4;
-    img.data[i] = 179; img.data[i + 1] = 38; img.data[i + 2] = 30;
-    img.data[i + 3] = Math.round(Math.pow(v, 1.4) * 170);
+    img.data[i] = 96; img.data[i + 1] = 255; img.data[i + 2] = 208;
+    img.data[i + 3] = Math.round(Math.pow(v, 1.4) * 215);
   }));
   ctx.putImageData(img, 0, 0);
   return c;
@@ -57,9 +57,9 @@ function draw() {
   const { result, image } = state;
   if (!image) return;
   const canvas = $("canvas");
-  const maxW = canvas.parentElement.clientWidth - 56;
+  const maxW = $("stage").clientWidth - 40;
   // small images (video face crops) are enlarged so the evidence map is legible
-  const scale = Math.min(4, maxW / image.width, 600 / image.height);
+  const scale = Math.min(4, maxW / image.width, Math.max(300, Math.min(640, innerHeight - 250)) / image.height);
   const ratio = window.devicePixelRatio || 1;
   canvas.width = Math.round(image.width * scale * ratio);
   canvas.height = Math.round(image.height * scale * ratio);
@@ -67,27 +67,32 @@ function draw() {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0);
   ctx.drawImage(image, 0, 0);
-  if (!result || result.status !== "ok") return;
+  if (!result || result.status !== "ok") { underLamp(canvas); return; }
 
   // boxes are reported in the coordinates of the image as analysed
   const src = result.kind === "video" ? result.keyframe?.size : result.size;
   const k = src ? image.width / src[0] : 1;
   const faces = result.kind === "video" ? (result.keyframe ? [result.keyframe] : []) : result.faces;
   const showHeat = $("heat").checked;
+  underLamp(canvas);
   faces.forEach((f, i) => {
     const [x, y, w, h] = f.box.map((v) => v * k);
     if (showHeat && f.heatmap) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
+      ctx.fillStyle = "rgba(20, 8, 52, .5)"; // the glow only shows in the dark
+      ctx.fillRect(x, y, w, h);
+      ctx.globalCompositeOperation = "screen";
       ctx.drawImage(heatCanvas(f.heatmap), x, y, w, h);
+      ctx.globalCompositeOperation = "source-over";
     }
     const b = band(f.p_fake);
-    const color = b === "fake" ? "#b3261e" : b === "unsure" ? "#94670f" : "#16202a";
+    const color = b === "fake" ? "#d0112b" : b === "unsure" ? "#8f5a00" : "#0b6e4f";
     ctx.lineWidth = 3 / scale;
     ctx.strokeStyle = color;
     ctx.strokeRect(x, y, w, h);
     const label = `${result.kind === "video" ? "Strongest frame" : `Face ${i + 1}`}: ${pct(f.p_fake)}`;
-    ctx.font = `650 ${14 / scale}px "Schibsted Grotesk", sans-serif`;
+    ctx.font = `700 ${19 / scale}px "Sofia Sans", sans-serif`;
     const tw = ctx.measureText(label).width + 12 / scale;
     // above the box if there is room, otherwise just inside its top edge
     const ly = y > 24 / scale ? y - 22 / scale : y + 1.5 / scale;
@@ -97,6 +102,51 @@ function draw() {
     ctx.fillText(label, x + 5 / scale, ly + 16 / scale);
   });
 }
+
+// ----- the lamp ----------------------------------------------------------
+// Under the lamp the picture shows only its finest grain: every pixel minus the
+// average of its neighbours, made stronger. It is a view, not a score.
+let lampFor = null;
+function underLamp(canvas) {
+  const uv = $("uv"), { width: w, height: h } = canvas;
+  uv.style.width = canvas.style.width;
+  if (lampFor?.image === state.image && lampFor.w === w) return;
+  lampFor = { image: state.image, w };
+  uv.width = w; uv.height = h;
+  const src = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+  const grey = new Float32Array(w * h);
+  for (let i = 0; i < grey.length; i++) grey[i] = src[i * 4] * 0.3 + src[i * 4 + 1] * 0.59 + src[i * 4 + 2] * 0.11;
+  const ctx = uv.getContext("2d"), out = ctx.createImageData(w, h), d = out.data;
+  const step = Math.max(1, Math.round(devicePixelRatio || 1));
+  for (let y = 0; y < h; y++) {
+    const up = Math.max(0, y - step) * w, dn = Math.min(h - 1, y + step) * w;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, l = Math.max(0, x - step), r = Math.min(w - 1, x + step);
+      const v = Math.min(1, Math.abs(grey[i] - (grey[y * w + l] + grey[y * w + r] + grey[up + x] + grey[dn + x]) / 4) / 22);
+      const g = Math.sqrt(v), o = i * 4;
+      d[o] = 38 + g * (g < 0.6 ? 120 : 72); d[o + 1] = 10 + g * g * 245; d[o + 2] = 92 + g * 150; d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+}
+const lamp = { x: 0.68, y: 0.36 };
+function moveLamp(x, y) {
+  lamp.x = Math.min(1, Math.max(0, x)); lamp.y = Math.min(1, Math.max(0, y));
+  $("film").style.setProperty("--x", `${lamp.x * 100}%`);
+  $("film").style.setProperty("--y", `${lamp.y * 100}%`);
+}
+/** While the models work, the lamp searches the picture by itself. */
+function search(run) {
+  $("film").classList.add("searching");
+  const t0 = performance.now();
+  (function go(now) {
+    if (run !== current || $("scan").hidden) { $("film").classList.remove("searching"); if (run === current) moveLamp(0.72, 0.3); return; }
+    const t = (now - t0) / 1000;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) moveLamp(0.5 + 0.42 * Math.sin(t * 1.5), 0.5 + 0.38 * Math.sin(t * 0.47));
+    requestAnimationFrame(go);
+  })(t0);
+}
+function showFilm(on) { $("film").hidden = !on; $("lamp-note").hidden = !on; }
 
 // ----- report ----------------------------------------------------------
 function findings(r) {
@@ -197,7 +247,7 @@ function showError(msg) {
   box.hidden = false;
   box.innerHTML = "";
   box.append(el("p", {}, msg));
-  const again = el("button", { class: "button button-quiet", type: "button" }, "Choose another file");
+  const again = el("button", { class: "button quiet", type: "button" }, "Choose another file");
   again.addEventListener("click", reset);
   box.append(again);
 }
@@ -207,7 +257,7 @@ function reset() {
   current++;
   $("scan").hidden = true;
   Object.assign(state, { result: null, image: null, file: null });
-  $("canvas").hidden = true;
+  showFilm(false);
   $("drop").hidden = false;
   $("tools").hidden = true;
   $("timeline").hidden = true;
@@ -333,7 +383,7 @@ async function examine(file) {
   $("f-name").textContent = file.name;
   $("f-type").textContent = `${isVideo ? "Video" : "Photo"}, ${formatBytes(file.size)}`;
   status("Starting");
-  $("exhibit").textContent = `Exhibit: ${file.name}`;
+  $("exhibit").textContent = file.name;
   $("drop").hidden = true;
   $("report").hidden = true;
   $("report-error").hidden = true;
@@ -347,8 +397,9 @@ async function examine(file) {
       r = await examineVideo(url);
     } else {
       state.image = await loadImage(url).catch(() => { throw new Error("That file could not be read as an image."); });
-      $("canvas").hidden = false;
+      showFilm(true);
       draw();
+      search(run);
       await engine("load");
       status("Examining");
       onStep = (p) => status(`Examining, ${Math.round(p * 100)}%`);
@@ -358,10 +409,11 @@ async function examine(file) {
     state.result = r;
     if (r.keyframe) {
       state.image = r.keyframe.canvas;
-      $("canvas").hidden = false;
+      showFilm(true);
     } else if (isVideo) $("drop").hidden = false;
     draw();
     showReport(r, file);
+    if (innerWidth < 980) $("verdict").scrollIntoView({ block: "center", behavior: "smooth" });
   } catch (e) {
     if (run !== current) return;
     status("Not examined");
@@ -431,6 +483,15 @@ async function init() {
   $("again").addEventListener("click", reset);
   $("download").addEventListener("click", downloadReport);
   $("heat").addEventListener("change", draw);
+  const film = $("film"), uv = $("uv");
+  moveLamp(lamp.x, lamp.y);
+  const follow = (e) => { if (!$("scan").hidden) return; const b = uv.getBoundingClientRect(); moveLamp((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height); };
+  film.addEventListener("pointermove", follow);
+  film.addEventListener("pointerdown", follow);
+  uv.addEventListener("keydown", (e) => {
+    const d = { ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0], ArrowUp: [0, -0.05], ArrowDown: [0, 0.05] }[e.key];
+    if (d) { e.preventDefault(); moveLamp(lamp.x + d[0], lamp.y + d[1]); }
+  });
   window.addEventListener("resize", () => requestAnimationFrame(draw));
 
   const stage = $("stage");
@@ -442,7 +503,7 @@ async function init() {
   // the full photo is only fetched when someone picks it
   SAMPLES.forEach((s) => {
     const b = el("button", { class: "sample", type: "button" });
-    b.append(el("img", { src: s.thumb, alt: "", width: 128, height: 96 }), el("span", {}, s.label));
+    b.append(el("img", { src: s.thumb, alt: "", width: 160, height: 120 }), el("span", {}, s.label));
     b.addEventListener("click", async () => {
       const blob = await (await fetch(s.src)).blob();
       examine(new File([blob], s.name, { type: "image/jpeg" }));

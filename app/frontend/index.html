@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Unmask: check photos and videos for deepfakes</title>
   <meta name="description" content="Check a photo or video for face swaps and AI generation, on your own device. Shows where the model looked and how sure it is.">
-  <link rel="preload" href="assets/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#120b24">
+  <link rel="preload" href="assets/fonts/sofia.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/styles.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 4v24h24' fill='none' stroke='%2316202A' stroke-width='4'/%3E%3Crect x='11' y='9' width='12' height='12' fill='none' stroke='%23B3261E' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23120b24'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%238a5cff'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%237dffd6'/%3E%3C/svg%3E">
   <link rel="canonical" href="https://agreeablestructure95.github.io/deepfake-detector/">
   <meta property="og:title" content="Unmask">
   <meta property="og:description" content="Check a photo or video for face swaps and AI generation, on your own device.">
@@ -18,9 +19,9 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Unmask","url":"https://agreeablestructure95.github.io/deepfake-detector/","description":"Check a photo or video for face swaps and AI generation, on your own device.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","isAccessibleForFree":true,"author":{"@type":"Person","name":"Siddharth T. Selvan","url":"https://agreeablestructure95.github.io/"},"sameAs":"https://github.com/agreeablestructure95/deepfake-detector"}</script>
 </head>
 <body>
-  <header class="masthead">
+  <header class="top">
     <a class="wordmark" href="./" aria-label="Unmask home">Unmask</a>
-    <p class="tagline">Check a photo or video for face swaps and AI generation.</p>
+    <p class="tagline">Put a photo or video on the light table. Find out if it was faked.</p>
     <nav class="nav" aria-label="Sections">
       <a href="#method">How it works</a>
       <a href="#results">Test results</a>
@@ -28,92 +29,102 @@
     </nav>
   </header>
 
-  <main class="bench" id="bench">
-    <section class="table" aria-label="File under examination">
-      <div class="specimen">
-      <div class="scale scale-v" aria-hidden="true"></div>
-      <div class="scale scale-h">
-        <span class="exhibit" id="exhibit">No file loaded</span>
-      </div>
-      <div class="stage" id="stage">
-        <div class="drop" id="drop">
-          <p class="drop-title">Drop a photo or video here</p>
-          <p class="drop-sub">JPEG, PNG or WebP photos. MP4, MOV or WebM videos.</p>
-          <label class="button" for="file">Choose a file</label>
-          <input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" hidden>
-          <div class="samples" id="samples" hidden>
-            <p>Or examine a sample from the GenImage test set:</p>
-            <div class="sample-row"></div>
+  <main class="lab" id="bench">
+    <section class="table" aria-label="Light table">
+      <div class="glass">
+        <p class="exhibit" id="exhibit">No file loaded</p>
+        <div class="stage" id="stage">
+          <div class="drop" id="drop">
+            <div class="ask">
+              <p class="drop-title">Drop a photo or video here</p>
+              <label class="button" for="file">Choose a file</label>
+              <input id="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" class="sr">
+              <p class="drop-sub">JPEG, PNG or WebP photos. MP4, MOV or WebM videos.</p>
+            </div>
+            <div class="samples" id="samples" hidden>
+              <div class="sample-row"></div>
+              <p>Or pick up one of these two slides</p>
+            </div>
+            <p class="privacy">Your file never leaves this device: the models run in your browser. The first check downloads them (about 115 MB), and most browsers keep them for next time.</p>
           </div>
-          <p class="privacy">Your file never leaves this device: the models run in your browser. The first check downloads them (about 115 MB), and most browsers keep them for next time.</p>
+          <div class="film" id="film" hidden>
+            <canvas id="canvas"></canvas>
+            <canvas id="uv" tabindex="0" role="img" aria-label="Ultraviolet lamp view of the photo. Use the arrow keys to move the lamp."></canvas>
+            <i class="lamp" aria-hidden="true"></i>
+          </div>
         </div>
-        <canvas id="canvas" hidden></canvas>
         <div class="scan" id="scan" hidden aria-hidden="true"></div>
       </div>
-      </div>
-      <div class="table-tools" id="tools" hidden>
-        <label class="toggle"><input type="checkbox" id="heat" checked> Show where the model looked</label>
-        <span class="legend" aria-hidden="true"><i></i> stronger evidence of manipulation</span>
+      <div class="under">
+        <p class="lamp-note" id="lamp-note" hidden>Move the lamp over the picture to see its finest grain. That view is only for looking: the score comes from the models.</p>
+        <div class="table-tools" id="tools" hidden>
+          <label class="toggle"><input type="checkbox" id="heat" checked><i></i> Show where the model looked</label>
+        </div>
       </div>
       <figure class="timeline" id="timeline" hidden>
-        <figcaption>Face scores across the video. Grey ticks are frames where no face was found.</figcaption>
+        <figcaption>Face scores across the video. Grey frames had no face in them.</figcaption>
         <div class="tl-plot" id="tl-plot"></div>
         <div class="tl-axis" id="tl-axis"></div>
       </figure>
     </section>
 
-    <aside class="sheet" aria-live="polite" id="sheet">
-      <h1 class="sheet-title">Examination report</h1>
-      <dl class="fields">
-        <dt>File</dt><dd id="f-name">None yet</dd>
-        <dt>Type</dt><dd id="f-type">None</dd>
-        <dt>Examined in</dt><dd id="f-time">None</dd>
-      </dl>
-      <div id="report-empty" class="report-empty">
-        <p>Load a file to start. The report lists every signal the detectors found, how strong each one is, and where on the image it came from.</p>
-      </div>
-      <div id="report" hidden>
-        <p class="verdict" id="verdict"></p>
-        <div class="meter" id="meter" role="img">
-          <div class="meter-bands"><span class="b-auth"></span><span class="b-unsure"></span><span class="b-fake"></span></div>
-          <div class="meter-ticks"></div>
-          <div class="needle" id="needle"></div>
-          <div class="meter-labels"><span>0</span><span>35</span><span>65</span><span>100</span></div>
+    <aside class="bag" aria-live="polite" id="sheet">
+      <h1 class="seal">Evidence</h1>
+      <div class="label">
+        <dl class="fields">
+          <dt>File</dt><dd id="f-name">None yet</dd>
+          <dt>Type</dt><dd id="f-type">None</dd>
+          <dt>Examined in</dt><dd id="f-time">None</dd>
+        </dl>
+        <div id="report-empty" class="report-empty">
+          <p>Load a file to start. The report lists every signal the detectors found, how strong each one is, and where on the image it came from.</p>
         </div>
-        <p class="meter-caption" id="meter-caption"></p>
-        <h2>Findings</h2>
-        <div class="findings" id="findings"></div>
-        <h2>Signals</h2>
-        <table class="signals">
-          <thead><tr><th scope="col">Signal</th><th scope="col" class="num">Score</th><th scope="col">Reading</th></tr></thead>
-          <tbody id="signals"></tbody>
-        </table>
-        <p class="caveat">A high score is evidence, not proof. Heavy compression, filters and generators the models have not seen can all mislead them. Treat the result as one input to a decision.</p>
-        <div class="actions">
-          <button class="button" id="again" type="button">Examine another file</button>
-          <button class="button button-quiet" id="download" type="button">Download report (JSON)</button>
+        <div id="report" hidden>
+          <p class="verdict" id="verdict"></p>
+          <p class="meter-caption" id="meter-caption"></p>
+          <div class="meter" id="meter" role="img">
+            <div class="wedge"></div>
+            <div class="needle" id="needle"></div>
+            <div class="meter-labels"><span>0</span><span>35</span><span>65</span><span>100</span></div>
+          </div>
+          <h2>Findings</h2>
+          <div class="findings" id="findings"></div>
+          <h2>Signals</h2>
+          <table class="signals">
+            <thead><tr><th scope="col">Signal</th><th scope="col" class="num">Score</th><th scope="col">Reading</th></tr></thead>
+            <tbody id="signals"></tbody>
+          </table>
+          <p class="caveat">A high score is evidence, not proof. Heavy compression, filters and generators the models have not seen can all mislead them. Treat the result as one input to a decision.</p>
+          <div class="actions">
+            <button class="button" id="again" type="button">Examine another file</button>
+            <button class="button quiet" id="download" type="button">Download report (JSON)</button>
+          </div>
         </div>
+        <div id="report-error" class="report-error" hidden></div>
       </div>
-      <div id="report-error" class="report-error" hidden></div>
     </aside>
   </main>
 
   <section class="method" id="method">
     <h2>How it works</h2>
-    <ol class="steps">
+    <ol class="strip">
       <li>
+        <svg viewBox="0 0 240 150" aria-hidden="true"><path d="M0 150V96c30-12 44-9 60 0 12-30 24-38 46-38s36 10 46 38c26-12 56-12 88 2v52z" fill="#3c2f66"/><circle cx="106" cy="52" r="27" fill="#cdbcff"/><circle cx="192" cy="82" r="15" fill="#cdbcff"/><path d="M66 28V8h20M126 8h20v20M146 78v20h-20M86 98H66V78" fill="none" stroke="#7dffd6" stroke-width="4"/><path d="M168 70V58h12M204 58h12v12M216 94v12h-12M180 106h-12V94" fill="none" stroke="#7dffd6" stroke-width="3"/></svg>
         <h3>Find the faces</h3>
         <p>OpenCV's YuNet detector locates up to four faces and crops each with a margin, so the jaw, hairline and ears stay in view. Those are where face swaps usually break.</p>
       </li>
       <li>
+        <svg viewBox="0 0 240 150" aria-hidden="true"><path d="M74 60c0-34 18-52 46-52s46 18 46 52c0 44-20 76-46 76S74 104 74 60z" fill="#cdbcff"/><path d="M92 58h18M130 58h18M104 104h32" stroke="#2a1f4d" stroke-width="6" stroke-linecap="round"/><path d="M120 62v20h-8" fill="none" stroke="#2a1f4d" stroke-width="4"/><path d="M84 88c12 40 60 40 72 0 4 34-18 48-36 48s-40-14-36-48z" fill="#7dffd6" opacity=".85"/><path d="M60 0v150M90 0v150M120 0v150M150 0v150M180 0v150M46 30h148M46 60h148M46 90h148M46 120h148" stroke="#8a5cff" stroke-width="1.3"/></svg>
         <h3>Score each face</h3>
         <p>A CLIP vision transformer reads each crop and a classifier trained on face-swap videos rates it. For video, up to 12 frames are sampled and their scores averaged, so one odd frame cannot decide the result.</p>
       </li>
       <li>
+        <svg viewBox="0 0 240 150" aria-hidden="true"><path d="M0 0h240v150H0z" fill="#4a3a80"/><circle cx="188" cy="36" r="17" fill="#cdbcff"/><path d="M0 150v-40l58-50 44 40 38-28 100 66v12z" fill="#2a1f4d"/><path d="M8 8h56v44H8zM176 8h56v44h-56zM92 53h56v44H92zM8 98h56v44H8zM176 98h56v44h-56z" fill="#7dffd626" stroke="#7dffd6" stroke-width="3"/></svg>
         <h3>Score the whole image</h3>
         <p>A second CLIP-based classifier looks at five crops of the photo at native resolution. Shrinking an image erases the faint traces that generators leave, so it never sees a resized copy.</p>
       </li>
       <li>
+        <svg viewBox="0 0 240 150" aria-hidden="true"><path d="M36 8v118h184" fill="none" stroke="#cdbcff" stroke-width="3"/><path d="M36 126 208 14" stroke="#8a5cff" stroke-width="3" stroke-dasharray="7 7"/><path d="M36 126c36-10 48-32 72-50s60-26 100-62" fill="none" stroke="#7dffd6" stroke-width="5"/><path d="M96 126v-40M148 126V52" stroke="#cdbcff" stroke-width="2" stroke-dasharray="3 5"/></svg>
         <h3>Calibrate and combine</h3>
         <p>Scores are calibrated on held-out data, so among files scored around 80%, roughly eight in ten were fakes. The report leads with the most suspicious signal and calls nothing manipulated below 65%.</p>
       </li>
@@ -137,7 +148,7 @@
 
   <footer class="colophon">
     <p>Built by Siddharth T. Selvan. <a href="https://github.com/agreeablestructure95">GitHub</a>, <a href="https://www.linkedin.com/in/siddharth-thamarai-selvan-443687273/">LinkedIn</a>.</p>
-    <p>Samples from GenImage (Zhu et al., 2023), CC BY-NC-SA 4.0. Type set in Schibsted Grotesk and Source Serif 4.</p>
+    <p>Samples from GenImage (Zhu et al., 2023), CC BY-NC-SA 4.0. Type set in Sofia Sans and Courier Prime.</p>
   </footer>
 
   <script src="assets/app.js" type="module"></script>
